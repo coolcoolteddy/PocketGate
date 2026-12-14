@@ -74,3 +74,20 @@
 • 用 GitHub Actions。把本文件夹推到 GitHub 仓库后，在 Actions 页面手动运行 Build IPA 工作流。工作流在 macos-26 机器上做同样的步骤，完成后产物里有 PocketGate.ipa，下载即可。
 
 两种方式得到的都是未签名 IPA，没有苹果开发者证书时不能直接装到 App Store 上架的流程里。未签名包可用 TrollStore 或 AltStore 安装到已越狱或已侧载的手机上自测。要走 TestFlight 或 App Store，需要开发者账号和签名证书。
+
+
+## 网页面板（PocketGate Web）
+
+同一套数据也能在浏览器里看：把 `web/` 下的文件丢到路由器的 `/www/pocketgate/` 与 `/www/cgi-bin/` 即可，打开 `http://192.168.11.1/pocketgate/`。
+
+- `web/index.html`：单文件看板，深/浅色主题、实时速率折线、温度/内存/存储/负载、Wi-Fi 双频、DHCP 设备列表（可搜索）、Clash 节点延迟排序 / 测速 / 切换。
+- `web/cgi-bin/pocketgate`：sh CGI，读 uci / ubus / iwinfo / proc，返回实时 JSON；`?cfg=1` 只吐 Clash API 地址与 secret，`?ping=gw` 走一次 ping。
+- `web/cgi-bin/clash-summary.uc`：ucode 脚本，读 `/tmp/pg-proxies.json`（cron 刷新），输出分组/节点延迟，避免浏览器直接打 9090。
+
+部署（scp 走 dropbear，需要 `-O`）：
+
+```bash
+scp -O web/index.html      root@192.168.11.1:/www/pocketgate/index.html
+scp -O web/cgi-bin/pocketgate       root@192.168.11.1:/www/cgi-bin/pocketgate
+scp -O web/cgi-bin/clash-summary.uc root@192.168.11.1:/www/cgi-bin/clash-summary.uc
+```
