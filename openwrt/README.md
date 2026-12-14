@@ -29,6 +29,23 @@ make package/pocketgate-web/compile V=s
 apk add --allow-untrusted pocketgate-web_1.0.0-1_all.apk
 ```
 
+## 2b. 预生成的 apk（未签名，直接装）
+
+仓库里 `scripts/build-apk.mjs` 可以不用 SDK 直接生成 noarch 的 apk v2 包（apk-tools 3 能读）：
+
+```
+node scripts/build-apk.mjs      # -> build-out/pocketgate-web_1.0.0-r0_noarch.apk
+```
+
+装的时候必须带 `--allow-untrusted`（包没签名）：
+
+```
+scp build-out/pocketgate-web_1.0.0-r0_noarch.apk root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/pocketgate-web_1.0.0-r0_noarch.apk"
+```
+
+卸：`apk del pocketgate-web`。若 apk 报格式错误，就走 SDK 编译（见上）或直接把 index.html 拷到 /www/pocketgate/。
+
 ## 3. 不打包，直接拷
 
 ```
