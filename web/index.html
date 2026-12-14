@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>口袋网关 PocketGate</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(160deg,#141b3d 0%,#1d2a5e 45%,#3b2a63 100%);color:#fff;min-height:100vh;padding:20px 16px 40px}
+.wrap{max-width:480px;margin:0 auto}
+h1{font-size:15px;font-weight:600;opacity:.85;margin:6px 2px 14px}
+.card{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:28px;padding:22px;backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);margin-bottom:16px;box-shadow:0 8px 32px rgba(0,0,20,.25)}
+.model{font-size:34px;font-weight:800;letter-spacing:.5px}
+.sub{opacity:.75;font-size:14px;margin-top:6px}
+.pill{display:inline-block;background:rgba(52,211,153,.25);border:1px solid rgba(52,211,153,.6);color:#a7f3d0;border-radius:999px;padding:4px 12px;font-size:13px;margin-top:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.tile{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:24px;padding:18px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);cursor:pointer}
+.tile b{font-size:16px;display:block;margin-bottom:6px}
+.tile span{font-size:13px;opacity:.75}
+.row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.12);font-size:15px}
+.row:last-child{border-bottom:none}
+.row .v{opacity:.75;font-size:14px}
+.tag{background:rgba(255,255,255,.16);border-radius:999px;padding:3px 10px;font-size:12px}
+h2{font-size:17px;margin-bottom:8px}
+.note{font-size:12px;opacity:.6;line-height:1.6;margin-top:4px}
+.switch{position:relative;width:52px;height:32px;flex:none}
+.switch input{opacity:0;width:100%;height:100%;position:absolute;cursor:pointer;z-index:2;margin:0}
+.track{position:absolute;inset:0;background:rgba(255,255,255,.25);border-radius:999px;transition:.2s}
+.knob{position:absolute;top:3px;left:3px;width:26px;height:26px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked ~ .track{background:#34d399}
+.switch input:checked ~ .knob{left:23px}
+.chip{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 16px;font-size:14px;margin:4px 6px 0 0;cursor:pointer}
+.chip.on{background:rgba(96,165,250,.45);border-color:rgba(147,197,253,.9)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>口袋网关 PocketGate</h1>
+<div class="card">
+<div class="model" id="modelName">F50 Pro</div>
+<div class="sub" id="fwLine">ImmortalWrt 24.10 · 固件版本读取中</div>
+<div class="pill" id="connPill">已连接</div>
+<div class="sub" style="margin-top:10px">热点 <span id="ssidText">F50Pro-Open</span></div>
+</div>
+<div class="grid">
+<div class="tile" onclick="go('nodes')"><b>地区节点</b><span>香港 · 日本 · 新加坡</span></div>
+<div class="tile" onclick="go('devices')"><b>已连设备</b><span>查看终端列表</span></div>
+<div class="tile" onclick="go('relay')"><b>Wi-Fi 中继</b><span>连接上级网络</span></div>
+<div class="tile" onclick="go('hotspot')"><b>热点设置</b><span>2.4G / 5G 双频</span></div>
+</div>
+<div class="card" id="nodes"><h2>地区节点</h2><div id="nodeList"></div></div>
+<div class="card" id="devices"><h2>已连设备</h2><div id="devList"></div></div>
+<div class="card" id="relay"><h2>Wi-Fi 中继</h2>
+<div class="row"><span>开启中继</span><label class="switch"><input type="checkbox" id="relayOn" checked><span class="track"></span><span class="knob"></span></label></div>
+<div class="row"><span>上级网络</span><span class="v" id="upSsid">Xiaomi_测试</span></div>
+<div class="row"><span>中继状态</span><span class="tag" id="relayState">已连接</span></div></div>
+<div class="card" id="hotspot"><h2>热点设置</h2>
+<div class="row"><span>开启热点</span><label class="switch"><input type="checkbox" id="hsOn" checked><span class="track"></span><span class="knob"></span></label></div>
+<div style="padding-top:10px">频段</div>
+<div><span class="chip" data-band="2.4G">2.4 GHz</span><span class="chip" data-band="5G">5 GHz</span><span class="chip on" data-band="双频">双频</span></div>
+<div class="note" id="bandNote">双频：2.4G 与 5G 同名热点，设备按信号自动切换。</div></div>
+<div class="note">浏览器演示版 · 数据为示例。部署到 ImmortalWrt 后，页面通过 /ubus 读取设备型号、固件与联网状态，型号由此自动识别，不再写死。</div>
+</div>
+<script>
+var q = new URLSearchParams(location.search);
+var model = q.get("model") || "F50 Pro";
+var fw = q.get("fw") || "ImmortalWrt 24.10";
+var ssid = q.get("ssid") || "F50Pro-Open";
+var up = q.get("up") || "Xiaomi_测试";
+document.title = model + " · 口袋网关";
+document.getElementById("modelName").textContent = model;
+document.getElementById("fwLine").textContent = fw + " · 由设备接口返回";
+document.getElementById("ssidText").textContent = ssid;
+document.getElementById("upSsid").textContent = up;
+function go(id){ document.getElementById(id).scrollIntoView({behavior:"smooth"}); }
+var nodes = [ ["香港 HK-01","38 ms",1], ["日本 JP-02","52 ms",0], ["新加坡 SG-01","71 ms",0], ["美国 US-01","148 ms",0] ];
+var nh = "";
+nodes.forEach(function(n){ nh += "<div class=\"row\"><span>" + n[0] + (n[2] ? " <span class=\"tag\">当前</span>" : "") + "</span><span class=\"v\">" + n[1] + "</span></div>"; });
+document.getElementById("nodeList").innerHTML = nh;
+var devs = [ ["iPhone 15","192.168.8.23"], ["MacBook Pro","192.168.8.31"], ["iPad","192.168.8.42"] ];
+var dh = "";
+devs.forEach(function(d){ dh += "<div class=\"row\"><span>" + d[0] + "</span><span class=\"v\">" + d[1] + "</span></div>"; });
+document.getElementById("devList").innerHTML = dh;
+document.getElementById("relayOn").addEventListener("change", function(e){ document.getElementById("relayState").textContent = e.target.checked ? "已连接" : "未开启"; });
+var bandNotes = { "2.4G": "2.4 GHz：穿墙好、速率低，适合远距离与老设备。", "5G": "5 GHz：速率高、覆盖近，适合近距离大流量。", "双频": "双频：2.4G 与 5G 同名热点，设备按信号自动切换。" };
+document.querySelectorAll(".chip").forEach(function(c){ c.addEventListener("click", function(){ document.querySelectorAll(".chip").forEach(function(x){ x.classList.remove("on"); }); c.classList.add("on"); document.getElementById("bandNote").textContent = bandNotes[c.getAttribute("data-band")]; }); });
+</script>
+</body>
+</html>
