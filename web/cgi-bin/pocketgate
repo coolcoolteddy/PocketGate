@@ -99,7 +99,15 @@ esac
 
 printf 'Content-Type: application/json\n'
 printf 'Cache-Control: no-store\n\n'
-printf '{"sys":{"model":"%s","hostname":"%s","distrib":"%s","release":"%s","revision":"%s","target":"%s","arch":"%s","uptime":%s,"load":"%s","cpus":%s,"temp":%s,"memTotal":%s,"memAvail":%s,"storTotal":%s,"storUsed":%s,"lanIp":"%s","wanIf":"%s","wanIp":"%s","wanGw":"%s","dns":"%s"},"wifi":[%s],"sig":[%s],"devices":[%s],"net":[%s],"clash":%s}' \
+PORTS=""
+for i in 0 1; do
+  ST=$(cat /sys/class/net/eth$i/operstate 2>/dev/null)
+  SP=$(cat /sys/class/net/eth$i/speed 2>/dev/null)
+  PORTS="$PORTS${PORTS:+,}{\"if\":\"eth$i\",\"up\":\"$ST\",\"mbps\":\"${SP:-0}\"}"
+done
+CLUP=0
+pgrep -f "/etc/openclash/clash" >/dev/null 2>&1 && CLUP=1
+printf '{"sys":{"model":"%s","hostname":"%s","distrib":"%s","release":"%s","revision":"%s","target":"%s","arch":"%s","uptime":%s,"load":"%s","cpus":%s,"temp":%s,"memTotal":%s,"memAvail":%s,"storTotal":%s,"storUsed":%s,"lanIp":"%s","wanIf":"%s","wanIp":"%s","wanGw":"%s","dns":"%s","ports":[%s],"clashUp":%s},"wifi":[%s],"sig":[%s],"devices":[%s],"net":[%s],"clash":%s}' \
   "$(esc "$MODEL")" "$(esc "$HOST")" "$(esc "$DISTRIB_ID")" "$(esc "$DISTRIB_RELEASE")" "$(esc "$DISTRIB_REVISION")" "$(esc "$DISTRIB_TARGET")" "$(esc "$DISTRIB_ARCH")" \
-  "${UP:-0}" "$(esc "$LOAD")" "${CPUS:-1}" "${TEMP:-0}" "${MEM%% *}" "${MEM##* }" "${STOR%%,*}" "${STOR##*,}" "$(esc "$LANIP")" "$(esc "$WANIF")" "$(esc "$WANIP")" "$(esc "$WANGW")" "$(esc "$DNS")" \
+  "${UP:-0}" "$(esc "$LOAD")" "${CPUS:-1}" "${TEMP:-0}" "${MEM%% *}" "${MEM##* }" "${STOR%%,*}" "${STOR##*,}" "$(esc "$LANIP")" "$(esc "$WANIF")" "$(esc "$WANIP")" "$(esc "$WANGW")" "$(esc "$DNS")" "$PORTS" "$CLUP" \
   "${WIFI%,}" "${SIG%,}" "${DEV%,}" "${ND:-0,0,0,0}" "$CLASH"
