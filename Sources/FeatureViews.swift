@@ -87,13 +87,15 @@ struct HotspotSettingsView: View {
                 LabeledContent("热点名称", value: model.hotspotSSID)
             }
 
-            Section("热点设置") {
+            Section {
                 TextField("热点名称", text: $model.hotspotSSID)
                     .frame(minHeight: 44)
                 SecureField("热点密码", text: $hotspotPassword)
                     .frame(minHeight: 44)
                 Toggle("双频", isOn: $model.dualBand)
                     .frame(minHeight: 44)
+            } header: {
+                Text("热点设置")
             } footer: {
                 Text(model.dualBand ? "2.4 GHz 和 5 GHz 同时开放。" : "只开放一个频段。")
             }
