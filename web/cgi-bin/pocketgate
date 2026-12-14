@@ -1,0 +1,105 @@
+#!/bin/sh
+esc() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr -d '\r'; }
+
+. /etc/openwrt_release 2>/dev/null
+
+QS="${QUERY_STRING:-}"
+
+if [ "$QS" = "cfg=1" ]; then
+  SEC=$(grep -hE '^secret:' /etc/openclash/liyu.yaml 2>/dev/null | head -1 | sed 's/^secret:[[:space:]]*//' | tr -d '"')
+  CTL=$(grep -hE '^external-controller:' /etc/openclash/liyu.yaml 2>/dev/null | head -1 | sed 's/^external-controller:[[:space:]]*//' | tr -d '"')
+  [ -z "$CTL" ] && CTL=127.0.0.1:9090
+  HOST="${HTTP_HOST%%:*}"
+  printf 'Content-Type: application/json\n'
+  printf 'Cache-Control: no-store\n\n'
+  printf '{"api":"http://%s:9090","secret":"%s"}\n' "$HOST" "$(esc "$SEC")"
+  exit 0
+fi
+
+MODEL=$(cat /tmp/sysinfo/model 2>/dev/null)
+[ -z "$MODEL" ] && MODEL=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+HOST=$(uci get system.@system[0].hostname 2>/dev/null)
+UP=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+LOAD=$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null)
+MEM=$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t" "a}' /proc/meminfo 2>/dev/null)
+LANIP=$(uci get network.lan.ipaddr 2>/dev/null)
+WANIF=$(uci get network.wan.device 2>/dev/null)
+[ -z "$WANIF" ] && WANIF=eth1
+WANIP=$(ip -4 addr show dev "$WANIF" 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | head -1)
+WANGW=$(ip route 2>/dev/null | awk '/^default/{print $3; exit}')
+DNS=$(awk '/^nameserver/{print $2; exit}' /tmp/resolv.conf.auto 2>/dev/null)
+[ -z "$DNS" ] && DNS=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf 2>/dev/null)
+
+case "$QS" in
+  ping=*)
+    case "$QS" in *ping=net*) T=1.1.1.1 ;; *) T="${WANGW:-192.168.1.1}" ;; esac
+    P=$(ping -c 3 -W 2 -q "$T" 2>/dev/null)
+    LOSS=$(printf '%s' "$P" | sed -n 's/.*, \([0-9]*\)% packet loss.*/\1/p')
+    AVG=$(printf '%s' "$P" | sed -n 's/.*round-trip min\/avg\/max = [0-9.]*\/\([0-9.]*\)\/.*/\1/p')
+    printf 'Content-Type: application/json\n'
+    printf 'Cache-Control: no-store\n\n'
+    printf '{"target":"%s","loss":%s,"avg":%s}\n' "$T" "${LOSS:-100}" "${AVG:-0}"
+    exit 0 ;;
+esac
+
+T=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+if [ -n "$T" ]; then TEMP=$((T/1000)); else TEMP=0; fi
+STOR=$(df -k /overlay 2>/dev/null | awk 'NR==2{printf "%.0f,%.0f",$2*1024,$3*1024}')
+[ -z "$STOR" ] && STOR="0,0"
+CPUS=$(grep -c ^processor /proc/cpuinfo 2>/dev/null)
+
+WIFI=""
+for IF in $(ls /sys/class/net | grep -E '^phy[0-9]+-ap'); do
+  INFO=$(iwinfo "$IF" info 2>/dev/null)
+  SSID=$(printf '%s' "$INFO" | awk -F'"' '/ESSID:/{print $2; exit}')
+  [ -z "$SSID" ] && continue
+  CH=$(printf '%s' "$INFO" | sed -n 's/.*Channel: \([0-9]*\).*/\1/p' | head -1)
+  MODE=$(printf '%s' "$INFO" | sed -n 's/.*HT Mode: \([A-Za-z0-9]*\).*/\1/p' | head -1)
+  N=$(iwinfo "$IF" assoclist 2>/dev/null | grep -cE '^[0-9A-Fa-f]{2}:')
+  BAND=$(printf '%s' "$INFO" | sed -n 's/.*Channel: [0-9]* (\([0-9.]*\) GHz).*/\1/p' | head -1)
+  ENC=$(printf '%s' "$INFO" | sed -n 's/.*Encryption: //p' | head -1 | tr -d '"')
+  TXP=$(printf '%s' "$INFO" | sed -n 's/.*Tx-Power: \([0-9]*\) dBm.*/\1/p' | head -1)
+  WIFI="$WIFI{\"if\":\"$IF\",\"ssid\":\"$(esc "$SSID")\",\"channel\":\"$CH\",\"band\":\"$BAND\",\"mode\":\"$MODE\",\"enc\":\"$(esc "$ENC")\",\"txp\":${TXP:-0},\"clients\":$N},"
+done
+
+SIG=""
+for IF in $(ls /sys/class/net | grep -E '^phy[0-9]+-ap'); do
+  SIG="$SIG$(iw dev "$IF" station dump 2>/dev/null | awk -v f="$IF" '/^Station/{m=$2} $1=="signal:"{printf "{\"mac\":\"%s\",\"if\":\"%s\",\"dbm\":%s},", m, f, $2}')"
+done
+
+DEV=""
+if [ -r /tmp/dhcp.leases ]; then
+  while read -r EXP MAC IP NAME REST; do
+    [ -z "$IP" ] && continue
+    [ "$NAME" = "*" ] && NAME="$MAC"
+    ONLINE=0
+    ip neigh show "$IP" 2>/dev/null | grep -qE 'REACHABLE|STALE|DELAY' && ONLINE=1
+    DEV="$DEV{\"name\":\"$(esc "$NAME")\",\"ip\":\"$IP\",\"mac\":\"$MAC\",\"online\":$ONLINE},"
+  done < /tmp/dhcp.leases
+fi
+
+ND=$(awk -v a="$WANIF" -v b="br-lan" '
+  $1==a":" {rx=$2+0; tx=$10+0}
+  $1==b":" {brx=$2+0; btx=$10+0}
+  END{printf "%.0f,%.0f,%.0f,%.0f", rx, tx, brx, btx}' /proc/net/dev 2>/dev/null)
+
+CLASH=null
+case "$QS" in
+  *clash=1*)
+    SEC=$(grep -hE '^secret:' /etc/openclash/liyu.yaml 2>/dev/null | head -1 | sed 's/^secret:[[:space:]]*//' | tr -d '"')
+    CTL=$(grep -hE '^external-controller:' /etc/openclash/liyu.yaml 2>/dev/null | head -1 | sed 's/^external-controller:[[:space:]]*//' | tr -d '"')
+    [ -z "$CTL" ] && CTL=127.0.0.1:9090
+    if [ -n "$SEC" ]; then
+      uclient-fetch -q -O /tmp/pg-proxies.json --header="Authorization: Bearer $SEC" "http://$CTL/proxies" 2>/dev/null
+      SUM=$(ucode /www/cgi-bin/clash-summary.uc /tmp/pg-proxies.json 2>/dev/null)
+      [ -n "$SUM" ] && CLASH="$SUM"
+    fi
+    ;;
+esac
+
+printf 'Content-Type: application/json\n'
+printf 'Cache-Control: no-store\n\n'
+printf '{"sys":{"model":"%s","hostname":"%s","distrib":"%s","release":"%s","revision":"%s","target":"%s","arch":"%s","uptime":%s,"load":"%s","cpus":%s,"temp":%s,"memTotal":%s,"memAvail":%s,"storTotal":%s,"storUsed":%s,"lanIp":"%s","wanIf":"%s","wanIp":"%s","wanGw":"%s","dns":"%s"},"wifi":[%s],"sig":[%s],"devices":[%s],"net":[%s],"clash":%s}' \
+  "$(esc "$MODEL")" "$(esc "$HOST")" "$(esc "$DISTRIB_ID")" "$(esc "$DISTRIB_RELEASE")" "$(esc "$DISTRIB_REVISION")" "$(esc "$DISTRIB_TARGET")" "$(esc "$DISTRIB_ARCH")" \
+  "${UP:-0}" "$(esc "$LOAD")" "${CPUS:-1}" "${TEMP:-0}" "${MEM%% *}" "${MEM##* }" "${STOR%%,*}" "${STOR##*,}" "$(esc "$LANIP")" "$(esc "$WANIF")" "$(esc "$WANIP")" "$(esc "$WANGW")" "$(esc "$DNS")" \
+  "${WIFI%,}" "${SIG%,}" "${DEV%,}" "${ND:-0,0,0,0}" "$CLASH"
