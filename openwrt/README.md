@@ -44,3 +44,18 @@ node scripts/build-ipk.mjs
 
 产物在 `build-out/pocketgate-web_1.0.0_all.ipk`。包是 noarch，只含静态文件，
 所以不需要交叉编译。`node scripts/verify-ipk.mjs <文件>` 可以打印包内清单核对。
+
+## 4. 做成自己的软件源（能在 LuCI「软件包」里看到）
+
+在路由器上找个目录放包，比如 `/mnt/usb/repo`，把 ipk 拷进去，然后：
+
+```
+cd /mnt/usb/repo
+opkg-make-index .        # 没这个命令就先 opkg update && opkg install opkg-utils
+echo "src/gz pocketgate file:///mnt/usb/repo" >> /etc/opkg/customfeeds.conf
+opkg update
+opkg install pocketgate-web
+```
+
+之后 LuCI → 系统 → 软件包 里搜 pocketgate 就能装。
+（24.10 的 apk 需要 `apk mkpkg --info ...` 生成索引，换行改成 `/etc/apk/repositories.d/` 里加一行即可。）
