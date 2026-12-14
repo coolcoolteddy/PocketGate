@@ -78,11 +78,11 @@
 
 ## 网页面板（PocketGate Web）
 
-同一套数据也能在浏览器里看：把 `web/` 下的文件丢到路由器的 `/www/pocketgate/` 与 `/www/cgi-bin/` 即可，打开 `http://192.168.11.1/pocketgate/`。
+同一套数据也能在浏览器里看：把 `web/` 下的文件丢到路由器的 `/www/pocketgate/` 与 `/www/cgi-bin/`，打开 `http://192.168.11.1/pocketgate/`。
 
-- `web/index.html`：单文件看板，深/浅色主题、实时速率折线、温度/内存/存储/负载、Wi-Fi 双频、DHCP 设备列表（可搜索）、Clash 节点延迟排序 / 测速 / 切换。
-- `web/cgi-bin/pocketgate`：sh CGI，读 uci / ubus / iwinfo / proc，返回实时 JSON；`?cfg=1` 只吐 Clash API 地址与 secret，`?ping=gw` 走一次 ping。
-- `web/cgi-bin/clash-summary.uc`：ucode 脚本，读 `/tmp/pg-proxies.json`（cron 刷新），输出分组/节点延迟，避免浏览器直接打 9090。
+- `web/index.html`：单文件看板，无外部字体与资源。左侧导航（概览/设备/代理），顶部实时状态；流量卡画 120 点面积折线（样本存 sessionStorage，刷新不清空），峰值取整段窗口；系统卡温度/内存/存储/负载；端口卡按 `wanIf` 区分 WAN/LAN 并显示协商速率，网关行可测延迟；无线卡双频 SSID/信道/模式/加密/功率/在线数；设备表按 DHCP 租约列出 IP/MAC/频段/信号（手机端自动收列，可按 IP 或名称过滤）；代理卡按分组列出节点、延迟条排序，点击切换，右上角可触发测速。深/浅色跟随按钮，5s 轮询，页面隐藏时暂停。
+- `web/cgi-bin/pocketgate`：sh CGI，读 uci / ubus / iwinfo / proc，返回实时 JSON；`?cfg=1` 只吐 Clash API 地址与 secret（CORS 已放开，浏览器可直接对 9090 调 `PUT /proxies/{group}` 切换节点），`?ping=gw` 走一次 ping，`?clash=1` 返回分组与节点延迟。
+- `web/cgi-bin/clash-summary.uc`：ucode 脚本，读 `/tmp/pg-proxies.json`（cron 刷新），适合不想让浏览器直连 9090 的场合。
 
 部署（scp 走 dropbear，需要 `-O`）：
 
